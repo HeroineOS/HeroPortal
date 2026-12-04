@@ -1,6 +1,7 @@
 //! HeroPortal: the desktop portal backend of HeroineOS. For now the file
 //! chooser: the open and save dialogs apps ask the portal for.
 
+mod config;
 mod dialog;
 mod files;
 mod request;
@@ -20,6 +21,8 @@ Usage:
                              show a dialog; print the chosen paths
   heroportal status          is the portal set up to use HeroPortal's dialogs?
   heroportal use             set it up (portal config, display for D-Bus) and restart the portal
+  heroportal warm [on|off|status]
+                             keep a dialog ready for faster opening (off by default; a few MB resident)
   heroportal session         import the display into systemd and D-Bus (the bar runs this at login)
   heroportal --dialog        a dialog for the request (JSON) on stdin
   heroportal --version
@@ -39,6 +42,10 @@ fn main() {
             }
         }
         Some("--dialog") => {
+            if args.get(1).map(String::as_str) == Some("--warm") {
+                // A spare: do the slow start-up now, then wait for the request.
+                heroui::prewarm();
+            }
             let mut json = String::new();
             let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut json);
             match serde_json::from_str::<Request>(&json) {
@@ -70,6 +77,7 @@ fn main() {
             }
         }
         Some("session") => setup::session(),
+        Some("warm") => setup::warm_cmd(args.get(1).map(String::as_str)),
         Some("use") => {
             if let Err(e) = setup::use_it() {
                 eprintln!("heroportal: {e}");

@@ -51,6 +51,13 @@ and the desktop-specific file is never read). The display reaches the portal's o
 backends through `heroportal session`, which HeroBar runs at login; without HeroBar, run it
 from your session start (`heroportal session`) or start HeroWM with `--session`.
 
+## Warm mode (optional)
+
+Off by default (nothing runs between dialogs). `heroportal warm on` (or the toggle in
+HeroSettings) keeps the backend running from login (`heroportal session` starts it) with
+one dialog process already started and its display, fonts and libraries loaded, so a dialog
+opens without the cold start. It costs a few MB resident; `heroportal warm off` goes back.
+
 ## Try it without an app
 
 ```sh

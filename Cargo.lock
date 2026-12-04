@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "heroportal"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "dbus",
  "heroui",
@@ -100,8 +100,8 @@ dependencies = [
 
 [[package]]
 name = "heroui"
-version = "0.1.17"
-source = "git+https://github.com/HeroineOS/HeroUI#ec55e4d010f69ad8c93c29d61e28880f1fa4d458"
+version = "0.1.20"
+source = "git+https://github.com/HeroineOS/HeroUI#bcd71c725c76593684197bde0cf2ac9de00fa103"
 dependencies = [
  "dbus",
  "fltk",

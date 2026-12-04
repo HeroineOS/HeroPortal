@@ -160,9 +160,43 @@ pub fn session() {
     }
     let had = Command::new("systemctl").args(["--user", "show-environment"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).contains("WAYLAND_DISPLAY=")).unwrap_or(true);
     let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(&vars).status();
+    if crate::config::warm() {
+        start_backend();
+    }
     if !had {
         // A portal started earlier has no display: let it start again with one.
         let _ = Command::new("systemctl").args(["--user", "try-restart", "xdg-desktop-portal"]).status();
+    }
+}
+
+/// Starts the backend through D-Bus (it stays running when warm).
+fn start_backend() {
+    if let Ok(c) = Connection::new_session() {
+        let p = c.with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", Duration::from_secs(10));
+        let _ = p.method_call::<(u32,), _, _, _>("org.freedesktop.DBus", "StartServiceByName", (crate::service::NAME, 0u32));
+    }
+}
+
+/// `heroportal warm [on|off|status]`.
+pub fn warm_cmd(arg: Option<&str>) {
+    match arg {
+        Some("on") | Some("off") => {
+            let on = arg == Some("on");
+            if let Err(e) = crate::config::set_warm(on) {
+                eprintln!("heroportal: {e}");
+                std::process::exit(1);
+            }
+            // The backend notices within seconds; start it now when turning on.
+            if on {
+                start_backend();
+            }
+            println!("Warm mode {}.", if on { "on: the backend stays running with a dialog ready" } else { "off: the backend leaves a minute after the last dialog" });
+        }
+        None | Some("status") => println!("{}", if crate::config::warm() { "on" } else { "off" }),
+        Some(_) => {
+            eprintln!("heroportal: warm takes on, off or status");
+            std::process::exit(2);
+        }
     }
 }
 

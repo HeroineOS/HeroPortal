@@ -62,6 +62,9 @@ pub fn run() -> Result<(), String> {
         );
     }
     let mut idle_since = Instant::now();
+    let mut warm = crate::config::warm();
+    let mut checked = Instant::now();
+    keep_spare(warm);
     loop {
         let busy = !pending.borrow().is_empty();
         if c.process(if busy { Duration::from_millis(100) } else { Duration::from_secs(5) }).is_err() {
@@ -90,9 +93,15 @@ pub fn run() -> Result<(), String> {
             let answer: Option<Answer> = serde_json::from_str(&out).ok();
             let _ = c.channel().send(reply(&d, answer));
         }
-        if !pending.borrow().is_empty() {
+        if checked.elapsed() > Duration::from_secs(5) {
+            checked = Instant::now();
+            warm = crate::config::warm();
+        }
+        keep_spare(warm);
+        if !pending.borrow().is_empty() || warm {
             idle_since = Instant::now();
         } else if idle_since.elapsed() > LINGER {
+            keep_spare(false);
             return Ok(());
         }
     }
@@ -147,11 +156,74 @@ fn handle(msg: Message, conn: &LocalConnection, pending: &Rc<RefCell<Vec<Pending
     }
 }
 
-/// The dialog process, given the request.
+/// A dialog process waiting for its request (warm mode).
+struct Spare {
+    child: Child,
+    since: Instant,
+}
+
+thread_local! {
+    static SPARE: RefCell<Option<Spare>> = const { RefCell::new(None) };
+    /// No new spare before this time (after one died early).
+    static NO_SPARE_BEFORE: std::cell::Cell<Option<Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Keeps one spare ready while warm; backs off if spares keep dying (no display).
+fn keep_spare(warm: bool) {
+    SPARE.with(|s| {
+        let mut s = s.borrow_mut();
+        if !warm {
+            if let Some(mut old) = s.take() {
+                let _ = old.child.kill();
+                let _ = old.child.wait();
+            }
+            return;
+        }
+        if let Some(sp) = s.as_mut() {
+            if matches!(sp.child.try_wait(), Ok(Some(_)) | Err(_)) {
+                // Died: a spare that lasts under 5 s means no display yet.
+                if sp.since.elapsed() < Duration::from_secs(5) {
+                    NO_SPARE_BEFORE.with(|n| n.set(Some(Instant::now() + Duration::from_secs(30))));
+                }
+                *s = None;
+            }
+        }
+        if s.is_none() && NO_SPARE_BEFORE.with(|n| n.get()).is_none_or(|t| Instant::now() >= t) {
+            if let Ok(child) = spawn_dialog(true) {
+                *s = Some(Spare { child, since: Instant::now() });
+            }
+        }
+    });
+}
+
+/// The dialog process, given the request: the spare if one is ready (and
+/// has been up long enough to have finished starting), else a new one.
 fn start(req: &Request) -> std::io::Result<Child> {
+    let spare = SPARE.with(|s| {
+        let mut s = s.borrow_mut();
+        let alive = s.as_mut().is_some_and(|sp| matches!(sp.child.try_wait(), Ok(None)));
+        if alive { s.take() } else { None }
+    });
+    let mut child = match spare {
+        Some(sp) => sp.child,
+        None => spawn_dialog(false)?,
+    };
+    let json = serde_json::to_string(req).map_err(std::io::Error::other)?;
+    if std::env::var_os("HEROPORTAL_DEBUG").is_some() {
+        eprintln!("heroportal: {json}");
+    }
+    child.stdin.take().unwrap().write_all(json.as_bytes())?;
+    Ok(child)
+}
+
+fn spawn_dialog(warm: bool) -> std::io::Result<Child> {
     let exe = std::env::current_exe()?;
     let mut cmd = Command::new(exe);
-    cmd.arg("--dialog").stdin(Stdio::piped()).stdout(Stdio::piped());
+    cmd.arg("--dialog");
+    if warm {
+        cmd.arg("--warm");
+    }
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
     // Started by D-Bus, the service may not know which screen to use.
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(std::path::PathBuf::from).unwrap_or_else(|| {
         extern "C" {
@@ -175,13 +247,7 @@ fn start(req: &Request) -> std::io::Result<Child> {
             cmd.env("DISPLAY", ":0");
         }
     }
-    let mut child = cmd.spawn()?;
-    let json = serde_json::to_string(req).map_err(std::io::Error::other)?;
-    if std::env::var_os("HEROPORTAL_DEBUG").is_some() {
-        eprintln!("heroportal: {json}");
-    }
-    child.stdin.take().unwrap().write_all(json.as_bytes())?;
-    Ok(child)
+    cmd.spawn()
 }
 
 /// The answer to a call: 0 and the chosen URIs, or 1 (cancelled).
