@@ -150,6 +150,22 @@ pub fn status() -> bool {
     ok
 }
 
+/// Login-time step (no HeroWM `--session` needed): hands the display to
+/// systemd and D-Bus so portal backends started later find it, and restarts
+/// xdg-desktop-portal only if it came up before that and has no display.
+pub fn session() {
+    let vars: Vec<&str> = ["WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_RUNTIME_DIR"].into_iter().filter(|v| std::env::var_os(v).is_some()).collect();
+    if vars.is_empty() {
+        return;
+    }
+    let had = Command::new("systemctl").args(["--user", "show-environment"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).contains("WAYLAND_DISPLAY=")).unwrap_or(true);
+    let _ = Command::new("dbus-update-activation-environment").arg("--systemd").args(&vars).status();
+    if !had {
+        // A portal started earlier has no display: let it start again with one.
+        let _ = Command::new("systemctl").args(["--user", "try-restart", "xdg-desktop-portal"]).status();
+    }
+}
+
 /// Makes the portal use HeroPortal for file dialogs.
 pub fn use_it() -> Result<(), String> {
     let desk = desktops();

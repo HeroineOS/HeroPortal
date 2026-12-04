@@ -1,6 +1,6 @@
 [package]
 name = "heroportal"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2021"
 description = "Desktop portal for HeroineOS: a lightweight file chooser (open/save dialogs) for every app"
 license = "MIT"
@@ -41,6 +41,7 @@ assets = [
     ["res/hero.portal", "usr/share/xdg-desktop-portal/portals/hero.portal", "644"],
     ["res/org.freedesktop.impl.portal.desktop.hero.service", "usr/share/dbus-1/services/", "644"],
     ["res/fht-compositor-portals.conf", "etc/xdg/xdg-desktop-portal/fht-compositor-portals.conf", "644"],
+    ["res/portals.conf", "etc/xdg/xdg-desktop-portal/portals.conf", "644"],
     ["README.md", "usr/share/doc/heroportal/README.md", "644"],
 ]
-conf-files = ["/etc/xdg/xdg-desktop-portal/fht-compositor-portals.conf"]
+conf-files = ["/etc/xdg/xdg-desktop-portal/fht-compositor-portals.conf", "/etc/xdg/xdg-desktop-portal/portals.conf"]

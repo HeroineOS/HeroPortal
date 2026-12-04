@@ -45,9 +45,11 @@ Firefox picks it up on its own once the portal offers it. If an app still shows 
 dialog, it isn't asking the portal: for Firefox that's `widget.use-xdg-desktop-portal.file-picker`
 = `1` in `about:config`; GTK apps take `GTK_USE_PORTAL=1`.
 
-The portal (and HeroPortal) need to know the Wayland display: start HeroWM with
-`--session`, or run `dbus-update-activation-environment --systemd WAYLAND_DISPLAY
-XDG_CURRENT_DESKTOP` once the session is up.
+The package also installs `/etc/xdg/xdg-desktop-portal/portals.conf`, so HeroPortal is
+used even when HeroWM is started without `--session` (then `XDG_CURRENT_DESKTOP` is unset
+and the desktop-specific file is never read). The display reaches the portal's other
+backends through `heroportal session`, which HeroBar runs at login; without HeroBar, run it
+from your session start (`heroportal session`) or start HeroWM with `--session`.
 
 ## Try it without an app
 

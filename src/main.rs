@@ -20,6 +20,7 @@ Usage:
                              show a dialog; print the chosen paths
   heroportal status          is the portal set up to use HeroPortal's dialogs?
   heroportal use             set it up (portal config, display for D-Bus) and restart the portal
+  heroportal session         import the display into systemd and D-Bus (the bar runs this at login)
   heroportal --dialog        a dialog for the request (JSON) on stdin
   heroportal --version
   heroportal --help",
@@ -68,6 +69,7 @@ fn main() {
                 std::process::exit(1);
             }
         }
+        Some("session") => setup::session(),
         Some("use") => {
             if let Err(e) = setup::use_it() {
                 eprintln!("heroportal: {e}");
